@@ -35,6 +35,7 @@
         .ai-row { display:flex; align-items:center; gap:8px; text-align:left; margin-bottom:12px; font-size:13px; color:#cbd5e1; }
         .ai-row input[type="checkbox"] { width:auto; margin:0; }
         .status-txt { color:#94a3b8; font-size:12px; margin-top:10px; min-height:18px; word-break:break-word; text-align:left; }
+        .other-box { display:none; background:#111827; border:1px solid #374151; color:#fbbf24; font-size:12px; text-align:left; padding:10px 12px; border-radius:8px; margin-top:10px; max-height:120px; overflow:auto; }
     </style>
 
     <script>
@@ -104,6 +105,7 @@
         <button id="pBtn" onclick="runTask()">Process</button>
         <button type="button" class="sub-btn" onclick="clearAiCache()">Clear AI Cache</button>
         <div id="statusMsg" class="status-txt"></div>
+        <div id="otherList" class="other-box"></div>
         
         <textarea id="output" style="margin-top:12px; color:#fff;" placeholder="Result..." readonly></textarea>
         <button id="copyBtn" onclick="copyAndDestroy()">Copy & Vanish</button>
@@ -111,7 +113,7 @@
 
 <script>
     var DEFAULT_LOGO = "https://imgur.com/79g2kMA.png";
-    var AI_CACHE_KEY = "flash_ai_group_cache_v3";
+    var AI_CACHE_KEY = "flash_ai_group_cache_v4";
 
     function sleep(ms) {
         return new Promise(function(resolve) { setTimeout(resolve, ms); });
@@ -119,6 +121,7 @@
 
     function clearAiCache() {
         localStorage.removeItem(AI_CACHE_KEY);
+        document.getElementById("otherList").style.display = "none";
         document.getElementById("statusMsg").innerText = "AI cache cleared.";
     }
 
@@ -139,65 +142,49 @@
         return list;
     }
 
-    function guessGroupByName(name, orderList) {
+    function guessGroupByName(name) {
         var n = (name || "").toLowerCase();
-        if (/\b(sport|cricket|football|futbol|soccer|dazn|bein|ten sports|star sports|sony sports|willow|ufc|wwe|mutv|fifa|goal|spiler|go 3|kabaddi|fite|match!|max sport|setanta)\b/i.test(n)) return "Sports";
-        if (/\b(quran|makka|madina|islamic|islam|sunnah|peace tv|iqra|madani|istiqama|nour tv)\b/i.test(n)) return "Islamic";
-        if (/\b(cartoon|kids|disney|nick|pogo|zb cartoon)\b/i.test(n)) return "Kids";
-        if (/\b(doc|discovery|animal planet|nat geo|bbc earth|love nature|sky nature|wild earth|wild life|history|knowledge|h&c)\b/i.test(n)) return "Documentary";
-        if (/\b(news|cnn|bbc|al jazeera|trt|dw|rt|cgtn|republic|aaj tak|ndtv|abp|24|ekattor|jamuna|somoy|independent|dbc|ekhon|sangshad|nhk|cna)\b/i.test(n)) return "News";
-        if (/\b(bangla|bengali|jalsha|zee bangla|ananda|atn bangla|btv|channel i|ntv|gtv|rtv|deepto|nagorik|mohona|bijoy|desh|my tv|nexus|srk|rongeen|sun bangla|rupasi|tara|aath|snb|boishakhi|jtv|dhoom|sangeet|maasranga)\b/i.test(n)) return "Bangla";
-        if (/\b(star plus|colors|zee tv|sony sab|sony pal|star bharat|dangal|goldmines|bollywood|b4u|shemaroo|utsav|maa|vijay|asianet|pravah|kannada|tamil|ary|hum|manoranjan|epic bharat)\b/i.test(n)) return "India";
-        if (/\b(movie|cinema|hbo|starz|warner|axn|film|pix)\b/i.test(n)) return "Movies";
+        if (/(sport|cricket|football|futbol|soccer|dazn|bein|ten sports|star sports|sony sports|willow|ufc|wwe|mutv|fifa|goal|spiler|go\s*3|kabaddi|fite|match!|max sport|setanta)/i.test(n)) return "Sports";
+        if (/(quran|makka|madina|islamic|islam|sunnah|peace tv|iqra|madani|istiqama|nour tv)/i.test(n)) return "Islamic";
+        if (/(cartoon|kids|disney|nick|pogo|zb cartoon)/i.test(n)) return "Kids";
+        if (/(doc|discovery|animal planet|nat geo|bbc earth|love nature|sky nature|wild earth|wild life|history|knowledge|h&c)/i.test(n)) return "Documentary";
+        if (/(news|cnn|bbc|al jazeera|trt|dw|rt|cgtn|republic|aaj tak|ndtv|abp|24|ekattor|jamuna|somoy|independent|dbc|ekhon|sangshad|nhk|cna|global news)/i.test(n)) return "News";
+        if (/(bangla|bengali|jalsha|zee bangla|ananda|atn bangla|btv|channel i|ntv|gtv|rtv|deepto|nagorik|mohona|bijoy|desh|my tv|nexus|srk|rongeen|sun bangla|rupasi|tara|aath|snb|boishakhi|jtv|dhoom|sangeet|maasranga|asian tv|banglavision|g-series)/i.test(n)) return "Bangla";
+        if (/(star plus|colors|zee tv|sony sab|sony pal|star bharat|dangal|goldmines|bollywood|b4u|shemaroo|utsav|maa|vijay|asianet|pravah|kannada|tamil|ary|hum|manoranjan|epic bharat|star news)/i.test(n)) return "India";
+        if (/(movie|cinema|hbo|starz|warner|axn|film|pix|horror)/i.test(n)) return "Movies";
         return "Other";
     }
 
     function matchOrderLabel(candidate, orderList) {
         var c = (candidate || "").trim().toLowerCase();
-        if (!c) return null;
+        if (!c || c === "other" || c === "general") return null;
         for (var i = 0; i < orderList.length; i++) {
             if (orderList[i].toLowerCase() === c) return orderList[i];
         }
-        if (c.indexOf("bangla") !== -1 || c.indexOf("bengali") !== -1) {
-            var b = orderList.find(function(x) { return /bangla|bengali/i.test(x); });
-            if (b) return b;
-        }
-        if (c.indexOf("sport") !== -1) {
-            var s = orderList.find(function(x) { return /sport/i.test(x); });
-            if (s) return s;
-        }
-        if (c.indexOf("india") !== -1 || c.indexOf("hindi") !== -1 || c.indexOf("bollywood") !== -1) {
-            var ind = orderList.find(function(x) { return /india|hindi/i.test(x); });
-            if (ind) return ind;
-        }
-        if (c.indexOf("movie") !== -1 || c.indexOf("cinema") !== -1) {
-            var mov = orderList.find(function(x) { return /movie|cinema/i.test(x); });
-            if (mov) return mov;
-        }
-        if (c.indexOf("news") !== -1) {
-            var nw = orderList.find(function(x) { return /news/i.test(x); });
-            if (nw) return nw;
-        }
-        if (c.indexOf("islam") !== -1 || c.indexOf("quran") !== -1) {
-            var isl = orderList.find(function(x) { return /islam|quran/i.test(x); });
-            if (isl) return isl;
-        }
-        if (c.indexOf("kid") !== -1 || c.indexOf("cartoon") !== -1) {
-            var kd = orderList.find(function(x) { return /kid|cartoon/i.test(x); });
-            if (kd) return kd;
-        }
-        if (c.indexOf("doc") !== -1 || c.indexOf("nature") !== -1 || c.indexOf("educat") !== -1) {
-            var dc = orderList.find(function(x) { return /doc|nature|educat/i.test(x); });
-            if (dc) return dc;
+        var aliases = [
+            [/bangla|bengali/, /bangla|bengali/i],
+            [/sport/, /sport/i],
+            [/india|hindi|bollywood/, /india|hindi/i],
+            [/movie|cinema/, /movie|cinema/i],
+            [/news/, /news/i],
+            [/islam|quran/, /islam|quran/i],
+            [/kid|cartoon/, /kid|cartoon/i],
+            [/doc|nature|educat/, /doc|nature|educat/i]
+        ];
+        for (var a = 0; a < aliases.length; a++) {
+            if (aliases[a][0].test(c)) {
+                var found = orderList.find(function(x) { return aliases[a][1].test(x); });
+                if (found) return found;
+            }
         }
         return null;
     }
 
-    function normalizeGroupName(grp, orderList, channelName, allowHeuristic) {
-        var matched = matchOrderLabel(grp, orderList);
-        if (matched) return matched;
+    function resolveGroup(rawGroup, channelName, orderList, allowHeuristic) {
+        var direct = matchOrderLabel(rawGroup, orderList);
+        if (direct) return direct;
         if (allowHeuristic) {
-            var guessed = guessGroupByName(channelName, orderList);
+            var guessed = guessGroupByName(channelName);
             var gMatch = matchOrderLabel(guessed, orderList);
             if (gMatch) return gMatch;
         }
@@ -205,10 +192,11 @@
     }
 
     async function callGeminiBatch(items, apiKey, orderList, passLabel) {
+        var allowed = orderList.filter(function(g) { return g.toLowerCase() !== "other"; });
         var prompt =
-            "You are an IPTV channel classifier. Classify each item into EXACTLY ONE category from this allowed list: " +
-            orderList.join(", ") +
-            ". Use channel name and optional existing hint/host. Never invent new category names. Return ONLY a JSON object mapping id -> category.\n" +
+            "Classify each IPTV channel into EXACTLY ONE category from: " +
+            allowed.join(", ") +
+            ". Only use 'Other' if truly impossible to tell. Return ONLY JSON mapping id -> category.\n" +
             JSON.stringify(items);
 
         var maxRetries = 3;
@@ -258,26 +246,22 @@
     async function classifyChannelsWithAI(channels, apiKey, orderList) {
         var cache = getAiCache();
         var errors = [];
-        var aiHits = 0;
-
         var pending = [];
+
         for (var i = 0; i < channels.length; i++) {
             var chName = cleanName(channels[i].name);
             var key = chName.toLowerCase();
             var cached = cache[key];
-            var validCached = cached ? matchOrderLabel(cached, orderList) : null;
-            if (validCached) {
-                aiHits++;
-            } else {
+            var validCached = matchOrderLabel(cached, orderList);
+            if (!validCached) {
+                var ruleGroup = matchOrderLabel(guessGroupByName(chName), orderList);
+                if (ruleGroup) {
+                    cache[key] = ruleGroup;
+                    continue;
+                }
                 var host = "";
                 try { host = new URL(stripRef(channels[i].url)).hostname; } catch (e) {}
-                pending.push({
-                    id: String(i),
-                    key: key,
-                    name: chName,
-                    hint: channels[i].group || "",
-                    host: host
-                });
+                pending.push({ id: String(i), key: key, name: chName, hint: channels[i].group || "", host: host });
             }
         }
 
@@ -287,30 +271,21 @@
             document.getElementById("statusMsg").innerText =
                 "Pass 1 AI: " + Math.min(b + slice.length, pending.length) + "/" + pending.length + " channels...";
 
-            var payload = slice.map(function(x) {
-                return { id: x.id, name: x.name, hint: x.hint, host: x.host };
-            });
-
+            var payload = slice.map(function(x) { return { id: x.id, name: x.name, hint: x.hint, host: x.host }; });
             var result = await callGeminiBatch(payload, apiKey, orderList, "Pass 1");
-            if (result.error) {
-                errors.push(result.error);
-                break;
-            }
+            if (result.error) { errors.push(result.error); break; }
 
             for (var k = 0; k < slice.length; k++) {
                 var item = slice[k];
                 var rawGrp = result.map[item.id] || result.map[item.name] || "";
-                var norm = normalizeGroupName(rawGrp, orderList, item.name, false);
-                if (norm.toLowerCase() !== "other") {
-                    cache[item.key] = norm;
-                    aiHits++;
-                }
+                var norm = matchOrderLabel(rawGrp, orderList);
+                if (norm) cache[item.key] = norm;
             }
             setAiCache(cache);
             await sleep(350);
         }
 
-        // Pass 2: Re-check any channel that is still unresolved in cache
+        // Pass 2: Re-check only channels still missing a non-Other group
         var pass2Pending = [];
         for (var j = 0; j < channels.length; j++) {
             var cName = cleanName(channels[j].name);
@@ -327,22 +302,20 @@
                     "Pass 2 Re-check: " + Math.min(p + pSlice.length, pass2Pending.length) + "/" + pass2Pending.length + " channels...";
                 var pPayload = pSlice.map(function(x) { return { id: x.id, name: x.name, hint: x.hint }; });
                 var pRes = await callGeminiBatch(pPayload, apiKey, orderList, "Pass 2");
-                if (pRes.error) {
-                    errors.push(pRes.error);
-                    break;
-                }
+                if (pRes.error) { errors.push(pRes.error); break; }
+
                 for (var m = 0; m < pSlice.length; m++) {
                     var pItem = pSlice[m];
                     var pGrp = pRes.map[pItem.id] || pRes.map[pItem.name] || "";
-                    var pNorm = normalizeGroupName(pGrp, orderList, pItem.name, true);
-                    cache[pItem.key] = pNorm;
+                    var pNorm = matchOrderLabel(pGrp, orderList);
+                    if (pNorm) cache[pItem.key] = pNorm;
                 }
                 setAiCache(cache);
                 await sleep(350);
             }
         }
 
-        return { cache: cache, error: errors[0] || "", aiHits: aiHits };
+        return { cache: cache, error: errors[0] || "" };
     }
 
     function cleanName(str) {
@@ -393,6 +366,7 @@
         btn.disabled = true; 
         btn.innerText = "Processing..."; 
         document.getElementById("statusMsg").innerText = "Parsing input...";
+        document.getElementById("otherList").style.display = "none";
 
         setTimeout(async function() {
             var channels = [];
@@ -403,21 +377,19 @@
             var orderList = getSerialOrder();
             var useAi = document.getElementById("useAi").checked;
             var apiKey = document.getElementById("geminiKey").value.trim();
-            var aiResult = { cache: getAiCache(), error: "", aiHits: 0 };
+            var aiResult = { cache: getAiCache(), error: "" };
 
             if (useAi && apiKey && channels.length > 0) {
                 aiResult = await classifyChannelsWithAI(channels, apiKey, orderList);
             }
 
             var groupCounts = {};
+            var stillOther = [];
             var enriched = channels.map(function(ch, idx) {
                 var chName = cleanName(ch.name);
-                var grp = ch.group || "";
-                if (useAi) {
-                    var cachedGrp = aiResult.cache[chName.toLowerCase()];
-                    if (cachedGrp) grp = cachedGrp;
-                }
-                grp = normalizeGroupName(grp || "Other", orderList, chName, true);
+                var cachedGrp = useAi ? aiResult.cache[chName.toLowerCase()] : "";
+                var grp = resolveGroup(cachedGrp || ch.group || "", chName, orderList, true);
+                if (grp.toLowerCase() === "other") stillOther.push(chName);
                 var rank = orderList.findIndex(function(x) { return x.toLowerCase() === grp.toLowerCase(); });
                 if (rank === -1) rank = orderList.length;
                 groupCounts[grp] = (groupCounts[grp] || 0) + 1;
@@ -457,6 +429,12 @@
             document.getElementById("rawInput").value = ""; 
             document.getElementById("statusMsg").innerText =
                 "Done: " + enriched.length + " channels (" + summary + ")" + (aiResult.error ? " | " + aiResult.error : "");
+
+            if (stillOther.length > 0) {
+                var otherBox = document.getElementById("otherList");
+                otherBox.innerHTML = "<b>Still in Other (" + stillOther.length + "):</b> " + stillOther.join(", ");
+                otherBox.style.display = "block";
+            }
             
             btn.disabled = false;
             btn.innerText = "Process";
