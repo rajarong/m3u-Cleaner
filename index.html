@@ -13,7 +13,6 @@
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
     
     <style>
-        /* পাসওয়ার্ড না দেওয়া পর্যন্ত পুরো বডি লুকানো থাকবে */
         body { 
             display: none; 
             background:#0a0a0a; 
@@ -33,26 +32,24 @@
         .block-label { color:#eab308; text-align:left; display:block; margin-bottom:5px; font-size:13px; }
         .ai-row { display:flex; align-items:center; gap:8px; text-align:left; margin-bottom:12px; font-size:13px; color:#cbd5e1; }
         .ai-row input[type="checkbox"] { width:auto; margin:0; }
-        .status-txt { color:#94a3b8; font-size:12px; margin-top:10px; min-height:18px; }
+        .status-txt { color:#94a3b8; font-size:12px; margin-top:10px; min-height:18px; word-break:break-word; }
     </style>
 
     <script>
-        // পাসওয়ার্ড সিকিউরিটি চেক
         (function checkAccess() {
             var password = prompt("Enter Password to Access:");
             if (password === "iptv2026") {
                 window.addEventListener("DOMContentLoaded", function() {
                     document.body.style.display = "block";
-                    loadBlockedLogos(); // পেজ লোড হওয়ার পর সেভ করা ব্লকলিস্ট ফিরিয়ে আনা
-                    loadAiSettings(); // AI সেটিংস ও ক্যাশে ফিরিয়ে আনা
+                    loadBlockedLogos();
+                    loadAiSettings();
                 });
             } else {
                 alert("Incorrect Password!");
-                window.location.reload(); // ভুল পাসওয়ার্ড দিলে আবার রিফ্রেশ হবে
+                window.location.reload();
             }
         })();
 
-        // সেভ করা ব্লকলিস্ট লোড করা
         function loadBlockedLogos() {
             var savedLogos = localStorage.getItem("saved_blocked_logos");
             if (savedLogos) {
@@ -60,13 +57,11 @@
             }
         }
 
-        // নতুন কিছু লিখলে তা লোকাল স্টোরেজে স্বয়ংক্রিয়ভাবে সেভ হবে
         function saveBlockedLogos() {
             var content = document.getElementById("blockedLogos").value;
             localStorage.setItem("saved_blocked_logos", content);
         }
 
-        // AI সেটিংস লোড/সেভ (GitHub-এ Key রাখা হবে না)
         function loadAiSettings() {
             var key = localStorage.getItem("flash_gemini_key");
             var order = localStorage.getItem("flash_group_order");
@@ -90,11 +85,9 @@
         
         <textarea id="rawInput" placeholder="Enter source data..."></textarea>
         
-        <!-- লোগো ব্লকলিস্ট ফিল্ড (oninput দিয়ে অটো সেভ হচ্ছে) -->
         <label class="block-label">Logo Blocklist (One URL per line):</label>
         <textarea id="blockedLogos" oninput="saveBlockedLogos()" style="height:80px; color:#ff9800;" placeholder="Paste unwanted logo URLs to replace with default..."></textarea>
 
-        <!-- AI Group & Serial Order Settings -->
         <label class="block-label">Gemini API Key (Saved only in your browser):</label>
         <input type="password" id="geminiKey" oninput="saveAiSettings()" placeholder="AIza... (optional for AI group detection)">
 
@@ -103,7 +96,7 @@
 
         <div class="ai-row">
             <input type="checkbox" id="useAi" onchange="saveAiSettings()" checked>
-            <label for="useAi">Use AI to detect group-title by channel name & sort by serial</label>
+            <label for="useAi">Use AI + smart fallback to detect group-title by channel name & sort by serial</label>
         </div>
 
         <button id="pBtn" onclick="runTask()">Process</button>
@@ -115,20 +108,16 @@
 
 <script>
     var DEFAULT_LOGO = "https://imgur.com/79g2kMA.png";
-    var AI_CACHE_KEY = "flash_ai_group_cache_v1";
+    var AI_CACHE_KEY = "flash_ai_group_cache_v2";
 
     function getAiCache() {
-        try {
-            return JSON.parse(localStorage.getItem(AI_CACHE_KEY) || "{}");
-        } catch (e) {
-            return {};
-        }
+        try { return JSON.parse(localStorage.getItem(AI_CACHE_KEY) || "{}"); }
+        catch (e) { return {}; }
     }
 
     function setAiCache(cache) {
-        try {
-            localStorage.setItem(AI_CACHE_KEY, JSON.stringify(cache));
-        } catch (e) {}
+        try { localStorage.setItem(AI_CACHE_KEY, JSON.stringify(cache)); }
+        catch (e) {}
     }
 
     function getSerialOrder() {
@@ -138,28 +127,44 @@
         return list;
     }
 
-    function normalizeGroupName(grp, orderList) {
+    function guessGroupByName(name, orderList) {
+        var n = (name || "").toLowerCase();
+        if (/\b(sport|cricket|football|futbol|soccer|dazn|bein|ten sports|star sports|sony sports|willow|ufc|wwe|mutv|fifa|goal|spiler|go 3)\b/i.test(n)) return "Sports";
+        if (/\b(quran|makka|madina|islamic|islam|sunnah|peace tv|iqra|madani|istiqama)\b/i.test(n)) return "Islamic";
+        if (/\b(cartoon|kids|disney|nick|pogo|zb cartoon)\b/i.test(n)) return "Kids";
+        if (/\b(doc|discovery|animal planet|nat geo|bbc earth|love nature|sky nature|wild earth|wild life|history|knowledge|h&c)\b/i.test(n)) return "Documentary";
+        if (/\b(news|cnn|bbc|al jazeera|trt|dw|rt|cgtn|republic|aaj tak|ndtv|abp|24|ekattor|jamuna|somoy|independent|dbc|ekhon|sangshad)\b/i.test(n)) return "News";
+        if (/\b(bangla|bengali|jalsha|zee bangla|ananda|atn bangla|btv|channel i|ntv|gtv|rtv|deepto|nagorik|mohona|bijoy|desh|my tv|nexus|srk|rongeen|sun bangla|rupasi|tara|aath|snb|boishakhi)\b/i.test(n)) return "Bangla";
+        if (/\b(star plus|colors|zee tv|sony sab|sony pal|star bharat|dangal|goldmines|bollywood|b4u|shemaroo|utsav|maa|vijay|asianet|pravah|kannada|tamil|ary|hum)\b/i.test(n)) return "India";
+        if (/\b(movie|cinema|hbo|starz|warner|axn|film|pix)\b/i.test(n)) return "Movies";
+        return orderList.indexOf("Other") !== -1 ? "Other" : orderList[orderList.length - 1];
+    }
+
+    function normalizeGroupName(grp, orderList, channelName) {
         var g = (grp || "").trim();
-        if (!g) return "Other";
         var gl = g.toLowerCase();
+        if (!g || gl === "other" || gl === "general") {
+            return guessGroupByName(channelName, orderList);
+        }
         for (var i = 0; i < orderList.length; i++) {
             if (orderList[i].toLowerCase() === gl) return orderList[i];
         }
         if (gl.indexOf("bangla") !== -1 || gl.indexOf("bengali") !== -1) return "Bangla";
-        if (gl.indexOf("sport") !== -1 || gl.indexOf("cricket") !== -1 || gl.indexOf("football") !== -1) return "Sports";
+        if (gl.indexOf("sport") !== -1) return "Sports";
         if (gl.indexOf("india") !== -1 || gl.indexOf("hindi") !== -1 || gl.indexOf("bollywood") !== -1) return "India";
         if (gl.indexOf("movie") !== -1 || gl.indexOf("cinema") !== -1) return "Movies";
         if (gl.indexOf("news") !== -1) return "News";
         if (gl.indexOf("islam") !== -1 || gl.indexOf("quran") !== -1) return "Islamic";
         if (gl.indexOf("kid") !== -1 || gl.indexOf("cartoon") !== -1) return "Kids";
         if (gl.indexOf("doc") !== -1 || gl.indexOf("nature") !== -1 || gl.indexOf("educat") !== -1) return "Documentary";
-        return g;
+        return guessGroupByName(channelName, orderList);
     }
 
     async function classifyNamesWithAI(names, apiKey, orderList) {
         var cache = getAiCache();
         var missing = [];
         var seen = {};
+        var lastError = "";
 
         for (var i = 0; i < names.length; i++) {
             var n = names[i];
@@ -171,10 +176,10 @@
         }
 
         if (missing.length > 0 && apiKey) {
-            var batchSize = 80;
+            var batchSize = 35;
             for (var b = 0; b < missing.length; b += batchSize) {
                 var batch = missing.slice(b, b + batchSize);
-                document.getElementById("statusMsg").innerText = "AI classifying " + Math.min(b + batch.length, missing.length) + "/" + missing.length + " channels...";
+                document.getElementById("statusMsg").innerText = "AI classifying " + Math.min(b + batch.length, missing.length) + "/" + missing.length + "...";
 
                 var prompt =
                     "Classify each IPTV channel name into one of these groups: " +
@@ -194,51 +199,54 @@
                             })
                         }
                     );
-                    if (res.ok) {
-                        var data = await res.json();
-                        var txt = (((data.candidates || [])[0] || {}).content || {}).parts;
-                        var rawJson = (txt && txt[0] && txt[0].text) ? txt[0].text : "{}";
-                        var parsed = JSON.parse(rawJson);
-                        Object.keys(parsed).forEach(function(k) {
-                            cache[k.toLowerCase()] = normalizeGroupName(parsed[k], orderList);
-                        });
+                    if (!res.ok) {
+                        lastError = "AI HTTP " + res.status + " (using smart fallback)";
+                        break;
                     }
+                    var data = await res.json();
+                    var parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+                    var rawJson = parts[0] && parts[0].text ? parts[0].text : "{}";
+                    var parsed = JSON.parse(rawJson);
+                    Object.keys(parsed).forEach(function(k) {
+                        cache[k.toLowerCase()] = normalizeGroupName(parsed[k], orderList, k);
+                    });
                 } catch (err) {
-                    // AI ব্যর্থ হলেও প্রসেসিং থামবে না
+                    lastError = "AI error: " + (err && err.message ? err.message : "failed") + " (using smart fallback)";
+                    break;
                 }
             }
             setAiCache(cache);
         }
 
-        return cache;
+        return { cache: cache, error: lastError };
     }
 
-    // HTML ট্যাগ যেমন <b>, </b> পরিষ্কার করার ফাংশন
     function cleanName(str) {
         if (!str) return "Unknown";
         return str.replace(/<\/?[^>]+(>|$)/g, "").trim();
     }
 
-    // লোগো ইউআরএল ঠিক আছে কি না তা যাচাই করার ফাংশন
+    function stripRef(url) {
+        if (!url) return "";
+        return url.replace(/(\?ref=skym3u\.dev)+$/i, "").replace(/#skym3u\.dev$/i, "").trim();
+    }
+
     function isValidLogoUrl(url) {
         if (!url || typeof url !== "string") return false;
-        url = url.trim();
+        url = stripRef(url);
         if (!HTTP_RX.test(url)) return false;
-        if (url.length > 120) return false;
+        if (url.length > 220) return false;
         if (/[<>{}\\]/.test(url)) return false;
         return true;
     }
 
-    // ব্লকলিস্ট যাচাই করার ফাংশন
     function isBlockedLogo(url) {
         var blockedText = document.getElementById("blockedLogos").value.trim();
         if (!blockedText || !url) return false;
-        
-        var targetUrl = url.trim().toLowerCase();
+        var targetUrl = stripRef(url).toLowerCase();
         var list = blockedText.split(/\r?\n/);
-        
         for (var i = 0; i < list.length; i++) {
-            var blockedUrl = list[i].trim().toLowerCase();
+            var blockedUrl = stripRef(list[i]).toLowerCase();
             if (blockedUrl !== "") {
                 if (targetUrl === blockedUrl || targetUrl.indexOf(blockedUrl) !== -1 || blockedUrl.indexOf(targetUrl) !== -1) {
                     return true;
@@ -248,7 +256,6 @@
         return false;
     }
 
-    // .mpd লিংক চেক ও বাতিল করার ফাংশন
     function isMpdUrl(url) {
         if (!url || typeof url !== "string") return false;
         return /\.mpd([?#]|$)/i.test(url);
@@ -265,38 +272,28 @@
 
         setTimeout(async function() {
             var channels = [];
-
-            // Strategy 1: Try pure JSON
             channels = tryJSON(input.trim());
-
-            // Strategy 2: Try JS/TS object extraction
-            if (channels.length === 0) {
-                channels = tryJSObjects(input);
-            }
-
-            // Strategy 3: Fallback M3U
-            if (channels.length === 0) {
-                channels = tryM3U(input);
-            }
+            if (channels.length === 0) channels = tryJSObjects(input);
+            if (channels.length === 0) channels = tryM3U(input);
 
             var orderList = getSerialOrder();
             var useAi = document.getElementById("useAi").checked;
             var apiKey = document.getElementById("geminiKey").value.trim();
-            var aiCache = getAiCache();
+            var aiResult = { cache: getAiCache(), error: "" };
 
             if (useAi && apiKey && channels.length > 0) {
                 var cleanNames = channels.map(function(c) { return cleanName(c.name); });
-                aiCache = await classifyNamesWithAI(cleanNames, apiKey, orderList);
+                aiResult = await classifyNamesWithAI(cleanNames, apiKey, orderList);
             }
 
             var enriched = channels.map(function(ch, idx) {
                 var chName = cleanName(ch.name);
                 var grp = ch.group || "";
                 if (useAi) {
-                    var cachedGrp = aiCache[chName.toLowerCase()];
+                    var cachedGrp = aiResult.cache[chName.toLowerCase()];
                     if (cachedGrp) grp = cachedGrp;
                 }
-                grp = normalizeGroupName(grp || "Other", orderList);
+                grp = normalizeGroupName(grp || "Other", orderList, chName);
                 var rank = orderList.indexOf(grp);
                 if (rank === -1) rank = orderList.length;
                 return { ch: ch, chName: chName, group: grp, rank: rank, idx: idx };
@@ -309,7 +306,6 @@
                 });
             }
 
-            // Build M3U output
             var out = [
                 "#EXTM3U",
                 "#EXT-X-PROVIDER:skym3u.dev",
@@ -318,38 +314,32 @@
 
             for (var i = 0; i < enriched.length; i++) {
                 var item = enriched[i];
-                var logoUrl = item.ch.logo;
+                var logoUrl = stripRef(item.ch.logo);
 
                 if (!isValidLogoUrl(logoUrl) || isBlockedLogo(logoUrl)) {
                     logoUrl = DEFAULT_LOGO;
                 }
 
+                var cleanStreamUrl = stripRef(item.ch.url);
                 var groupAttr = useAi ? (' group-title="' + item.group + '"') : '';
                 out.push('#EXTINF:-1 tvg-name="' + item.chName + '"' + groupAttr + ' tvg-logo="' + logoUrl + '?ref=skym3u.dev" provider="skym3u.dev",' + item.chName);
-                out.push(item.ch.url + '#skym3u.dev');
+                out.push(cleanStreamUrl + '#skym3u.dev');
             }
 
             document.getElementById("output").value = out.join("\n"); 
             document.getElementById("copyBtn").style.display = "inline-block"; 
             document.getElementById("rawInput").value = ""; 
-            document.getElementById("statusMsg").innerText = "Done: " + enriched.length + " channels processed.";
+            document.getElementById("statusMsg").innerText =
+                "Done: " + enriched.length + " channels processed." + (aiResult.error ? " | " + aiResult.error : "");
             
             btn.disabled = false;
             btn.innerText = "Process";
         }, 100);
-    } 
+    }
 
-    /* ═══════════════════════════════════════════════
-       STRATEGY 1: Pure JSON
-    ═══════════════════════════════════════════════ */
     function tryJSON(text) {
         var data = null;
-
-        try {
-            var p = JSON.parse(text);
-            if (p && typeof p === "object") data = p;
-        } catch(e) {}
-
+        try { var p = JSON.parse(text); if (p && typeof p === "object") data = p; } catch(e) {}
         if (!data) {
             var s = -1, b = "";
             for (var i = 0; i < text.length; i++) {
@@ -358,28 +348,20 @@
             if (s >= 0) {
                 var e2 = (b === "[") ? text.lastIndexOf("]") : text.lastIndexOf("}");
                 if (e2 > s) {
-                    try {
-                        var p2 = JSON.parse(text.substring(s, e2 + 1));
-                        if (p2 && typeof p2 === "object") data = p2;
-                    } catch(ex) {}
+                    try { var p2 = JSON.parse(text.substring(s, e2 + 1)); if (p2 && typeof p2 === "object") data = p2; } catch(ex) {}
                 }
             }
         }
-
         if (!data) {
             var lines = text.split("\n"), arr = [];
             for (var j = 0; j < lines.length; j++) {
                 var ln = lines[j].trim();
                 if (ln && (ln.charAt(0) === "{" || ln.charAt(0) === "[")) {
-                    try {
-                        var obj = JSON.parse(ln.replace(/,$/, ""));
-                        if (obj && typeof obj === "object") arr.push(obj);
-                    } catch(ex2) {}
+                    try { var obj = JSON.parse(ln.replace(/,$/, "")); if (obj && typeof obj === "object") arr.push(obj); } catch(ex2) {}
                 }
             }
             if (arr.length > 0) data = arr;
         }
-
         if (!data) return [];
         return walkJSON(data, null);
     }
@@ -428,13 +410,10 @@
         for(var u=0;u<urls.length;u++){var s=kScore(urls[u].k,URL_PAT);if(s>bs){bs=s;bu=urls[u];}}
         var bn=null,bns=-99999;
         for(var n=0;n<names.length;n++){var ns=kScore(names[n].k,NAME_PAT);if(ns>bns){bns=ns;bn=names[n].v;}}
-        
         var bl=null, bls=-99999;
         for(var l=0;l<logos.length;l++){var ls=kScore(logos[l].k,LOGO_PAT);if(ls>bls){bls=ls;bl=logos[l].v;}}
-
         var finalUrl = bu.v.trim();
         if (isMpdUrl(finalUrl)) return null;
-
         return {name:(bn||pk||"Unknown").trim(), url:finalUrl, logo: bl ? bl.trim() : null, group: ""};
     }
 
@@ -443,7 +422,6 @@
         if(Array.isArray(d)){ for(var i=0;i<d.length;i++) res=res.concat(walkJSON(d[i],pk)); return res; }
         if(d===null||typeof d!=="object") return res;
         var ks=Object.keys(d);
-        
         var uc=0,sc=0;
         for(var a=0;a<ks.length;a++){if(typeof d[ks[a]]==="string"){sc++;if(isStream(ks[a],d[ks[a]]))uc++;}}
         if(uc>1&&uc>=sc*0.5&&sc>=ks.length*0.7){
@@ -455,11 +433,9 @@
             }
             return res;
         }
-        
         var hd=false;
         for(var c=0;c<ks.length;c++){if(typeof d[ks[c]]==="string"&&isStream(ks[c],d[ks[c]])){hd=true;break;}}
         if(hd){var e=pickOne(d,pk);if(e)res.push(e);return res;}
-        
         var bf=res.length;
         for(var f=0;f<ks.length;f++){
             var v=d[ks[f]];
@@ -473,128 +449,74 @@
         return res;
     }
 
-    /* ═══════════════════════════════════════════════
-       STRATEGY 2: JS/TS Object Regex Extraction
-    ═══════════════════════════════════════════════ */
     function tryJSObjects(text) {
         var results = [];
-        var clean = text
-            .replace(/\/\*[\s\S]*?\*\//g, "")
-            .replace(/\/\/.*$/gm, "");
-
-        var blocks = [];
-        var depth = 0, start = -1;
+        var clean = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+        var blocks = [], depth = 0, start = -1;
         for (var i = 0; i < clean.length; i++) {
-            if (clean[i] === "{") {
-                if (depth === 0) start = i;
-                depth++;
-            } else if (clean[i] === "}") {
+            if (clean[i] === "{") { if (depth === 0) start = i; depth++; }
+            else if (clean[i] === "}") {
                 depth--;
-                if (depth === 0 && start >= 0) {
-                    blocks.push(clean.substring(start, i + 1));
-                    start = -1;
-                }
+                if (depth === 0 && start >= 0) { blocks.push(clean.substring(start, i + 1)); start = -1; }
                 if (depth < 0) depth = 0;
             }
         }
-
-        if (blocks.length === 0) {
-            blocks = [clean];
-        }
-
+        if (blocks.length === 0) blocks = [clean];
         var nameRx = /["']?(name|title|channel|label|station|display_name|ch_name|channelname|stream[_-]?name|tvg[_-]?name)["']?\s*[:=]\s*["'`]([^"'`]+)["'`]/i;
         var urlRx  = /["']?(url|link|stream_?url|stream|src|source|uri|stream_?link|video_?url|media|endpoint|address|file|path|hls|m3u8|feed|content|playback)["']?\s*[:=]\s*["'`](https?:\/\/[^"'`\s,;}]+)["'`]/i;
         var logoRx = /["']?(logo|tvg[_-]?logo|icon|image|thumbnail|poster|img|cover)["']?\s*[:=]\s*["'`](https?:\/\/[^"'`\s,;}]+)["'`]/i;
-
         for (var j = 0; j < blocks.length; j++) {
-            var block = blocks[j];
-            var ur = urlRx.exec(block);
-
+            var block = blocks[j], ur = urlRx.exec(block);
             if (ur) {
                 var chUrl = ur[2].trim();
-                
-                if (isMpdUrl(chUrl)) continue;
-                if (IMG_RX.test(chUrl)) continue;
-
-                var nm = nameRx.exec(block);
-                var lg = logoRx.exec(block);
-
+                if (isMpdUrl(chUrl) || IMG_RX.test(chUrl)) continue;
+                var nm = nameRx.exec(block), lg = logoRx.exec(block);
                 var chName = nm ? nm[2].trim() : "Unknown";
                 var chLogo = lg ? lg[2].trim() : null;
-
                 if (!results.some(function(item) { return item.url === chUrl; })) {
                     results.push({ name: chName, url: chUrl, logo: chLogo, group: "" });
                 }
             }
         }
-
         return results;
     }
 
-    /* ═══════════════════════════════════════════════
-       STRATEGY 3: M3U Parser
-    ═══════════════════════════════════════════════ */
     function tryM3U(input) {
         var lines = input.split("\n");
-        var channels = [];
-        var name = "Unknown";
-        var logo = null;
-        var group = "";
-
+        var channels = [], name = "Unknown", logo = null, group = "";
         for (var i = 0; i < lines.length; i++) {
             var line = lines[i].trim();
             if (!line) continue;
             if (line.indexOf("#EXTINF") === 0) {
                 var last = line.lastIndexOf(",");
                 name = (last !== -1) ? line.substring(last + 1).trim() : "Unknown";
-
                 var logoMatch = line.match(/tvg-logo="([^"]+)"/i);
-                if (logoMatch) {
-                    logo = logoMatch[1];
-                }
+                if (logoMatch) logo = logoMatch[1];
                 var groupMatch = line.match(/group-title="([^"]+)"/i);
-                if (groupMatch) {
-                    group = groupMatch[1];
-                }
+                if (groupMatch) group = groupMatch[1];
             } else if (line.indexOf("http") === 0) {
                 var link = line.split('?')[0].split('|')[0];
-                
-                if (!isMpdUrl(link)) {
-                    channels.push({ name: name, url: link, logo: logo, group: group });
-                }
-                
-                name = "Unknown";
-                logo = null;
-                group = "";
+                if (!isMpdUrl(link)) channels.push({ name: name, url: link, logo: logo, group: group });
+                name = "Unknown"; logo = null; group = "";
             }
         }
         return channels;
     }
 
-    /* ═══════════════════════════════════════════════
-       COPY & CLEAR (Fixed for 100% full text copying)
-    ═══════════════════════════════════════════════ */
     function copyAndDestroy() { 
         var target = document.getElementById("output"); 
         var source = document.getElementById("rawInput");
         var textToCopy = target.value;
-        
         if (!textToCopy) return;
-
-        // মডার্ন ক্লিপবোর্ড এপিআই ব্যবহার করা হয়েছে যা বিশাল ডেটা ১০০% নির্ভুলভাবে কপি করে
         navigator.clipboard.writeText(textToCopy).then(function() {
-            target.value = ""; 
-            source.value = ""; 
+            target.value = ""; source.value = ""; 
             document.getElementById("copyBtn").style.display = "none";
-            console.log("Copied Successfully and Memory Cleared.");
-        }).catch(function(err) {
-            // ফলব্যাক মেথড যদি ক্লিপবোর্ড এপিআই ব্লক থাকে
+        }).catch(function() {
             target.select();
             target.setSelectionRange(0, textToCopy.length);
             document.execCommand("copy");
             window.getSelection().removeAllRanges();
-            target.value = ""; 
-            source.value = ""; 
+            target.value = ""; source.value = ""; 
             document.getElementById("copyBtn").style.display = "none";
         });
     }
