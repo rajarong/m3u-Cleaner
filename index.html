@@ -25,11 +25,15 @@
         }
         .box { background:#1a1a1a; padding:25px; border-radius:10px; max-width:800px; margin:20px auto; border:1px solid #333; }
         textarea { width:100%; height:180px; background:#000; color:#0f0; border:1px solid #444; padding:15px; border-radius:8px; font-family:monospace; margin-bottom:15px; box-sizing:border-box; resize:vertical; outline:none; }
+        input[type="password"], input[type="text"] { width:100%; background:#000; color:#38bdf8; border:1px solid #444; padding:10px 12px; border-radius:8px; font-family:monospace; margin-bottom:12px; box-sizing:border-box; outline:none; }
         button { background:#2563eb; color:#fff; font-weight:bold; cursor:pointer; padding:12px 25px; border:none; border-radius:6px; font-size:16px; transition:0.3s; width:100%; }
         button:hover { background:#1d4ed8; }
         #copyBtn { background:#dc2626; display:none; margin-top:10px; }
         #copyBtn:hover { background:#b91c1c; }
         .block-label { color:#eab308; text-align:left; display:block; margin-bottom:5px; font-size:13px; }
+        .ai-row { display:flex; align-items:center; gap:8px; text-align:left; margin-bottom:12px; font-size:13px; color:#cbd5e1; }
+        .ai-row input[type="checkbox"] { width:auto; margin:0; }
+        .status-txt { color:#94a3b8; font-size:12px; margin-top:10px; min-height:18px; }
     </style>
 
     <script>
@@ -40,6 +44,7 @@
                 window.addEventListener("DOMContentLoaded", function() {
                     document.body.style.display = "block";
                     loadBlockedLogos(); // পেজ লোড হওয়ার পর সেভ করা ব্লকলিস্ট ফিরিয়ে আনা
+                    loadAiSettings(); // AI সেটিংস ও ক্যাশে ফিরিয়ে আনা
                 });
             } else {
                 alert("Incorrect Password!");
@@ -60,6 +65,22 @@
             var content = document.getElementById("blockedLogos").value;
             localStorage.setItem("saved_blocked_logos", content);
         }
+
+        // AI সেটিংস লোড/সেভ (GitHub-এ Key রাখা হবে না)
+        function loadAiSettings() {
+            var key = localStorage.getItem("flash_gemini_key");
+            var order = localStorage.getItem("flash_group_order");
+            var enabled = localStorage.getItem("flash_ai_enabled");
+            if (key) document.getElementById("geminiKey").value = key;
+            if (order) document.getElementById("groupOrder").value = order;
+            if (enabled !== null) document.getElementById("useAi").checked = (enabled === "true");
+        }
+
+        function saveAiSettings() {
+            localStorage.setItem("flash_gemini_key", document.getElementById("geminiKey").value.trim());
+            localStorage.setItem("flash_group_order", document.getElementById("groupOrder").value.trim());
+            localStorage.setItem("flash_ai_enabled", document.getElementById("useAi").checked ? "true" : "false");
+        }
     </script>
 </head>
 <body>
@@ -73,14 +94,124 @@
         <label class="block-label">Logo Blocklist (One URL per line):</label>
         <textarea id="blockedLogos" oninput="saveBlockedLogos()" style="height:80px; color:#ff9800;" placeholder="Paste unwanted logo URLs to replace with default..."></textarea>
 
+        <!-- AI Group & Serial Order Settings -->
+        <label class="block-label">Gemini API Key (Saved only in your browser):</label>
+        <input type="password" id="geminiKey" oninput="saveAiSettings()" placeholder="AIza... (optional for AI group detection)">
+
+        <label class="block-label">Category Serial Order (Comma separated):</label>
+        <input type="text" id="groupOrder" oninput="saveAiSettings()" value="Bangla, Sports, India, Movies, News, Islamic, Kids, Documentary, Other">
+
+        <div class="ai-row">
+            <input type="checkbox" id="useAi" onchange="saveAiSettings()" checked>
+            <label for="useAi">Use AI to detect group-title by channel name & sort by serial</label>
+        </div>
+
         <button id="pBtn" onclick="runTask()">Process</button>
+        <div id="statusMsg" class="status-txt"></div>
         
-        <textarea id="output" style="margin-top:20px; color:#fff;" placeholder="Result..." readonly></textarea>
+        <textarea id="output" style="margin-top:12px; color:#fff;" placeholder="Result..." readonly></textarea>
         <button id="copyBtn" onclick="copyAndDestroy()">Copy & Vanish</button>
     </div>
 
 <script>
     var DEFAULT_LOGO = "https://imgur.com/79g2kMA.png";
+    var AI_CACHE_KEY = "flash_ai_group_cache_v1";
+
+    function getAiCache() {
+        try {
+            return JSON.parse(localStorage.getItem(AI_CACHE_KEY) || "{}");
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function setAiCache(cache) {
+        try {
+            localStorage.setItem(AI_CACHE_KEY, JSON.stringify(cache));
+        } catch (e) {}
+    }
+
+    function getSerialOrder() {
+        var raw = (document.getElementById("groupOrder").value || "").trim();
+        var list = raw ? raw.split(",").map(function(s) { return s.trim(); }).filter(Boolean) : [];
+        if (list.indexOf("Other") === -1) list.push("Other");
+        return list;
+    }
+
+    function normalizeGroupName(grp, orderList) {
+        var g = (grp || "").trim();
+        if (!g) return "Other";
+        var gl = g.toLowerCase();
+        for (var i = 0; i < orderList.length; i++) {
+            if (orderList[i].toLowerCase() === gl) return orderList[i];
+        }
+        if (gl.indexOf("bangla") !== -1 || gl.indexOf("bengali") !== -1) return "Bangla";
+        if (gl.indexOf("sport") !== -1 || gl.indexOf("cricket") !== -1 || gl.indexOf("football") !== -1) return "Sports";
+        if (gl.indexOf("india") !== -1 || gl.indexOf("hindi") !== -1 || gl.indexOf("bollywood") !== -1) return "India";
+        if (gl.indexOf("movie") !== -1 || gl.indexOf("cinema") !== -1) return "Movies";
+        if (gl.indexOf("news") !== -1) return "News";
+        if (gl.indexOf("islam") !== -1 || gl.indexOf("quran") !== -1) return "Islamic";
+        if (gl.indexOf("kid") !== -1 || gl.indexOf("cartoon") !== -1) return "Kids";
+        if (gl.indexOf("doc") !== -1 || gl.indexOf("nature") !== -1 || gl.indexOf("educat") !== -1) return "Documentary";
+        return g;
+    }
+
+    async function classifyNamesWithAI(names, apiKey, orderList) {
+        var cache = getAiCache();
+        var missing = [];
+        var seen = {};
+
+        for (var i = 0; i < names.length; i++) {
+            var n = names[i];
+            var key = n.toLowerCase();
+            if (!cache[key] && !seen[key]) {
+                seen[key] = true;
+                missing.push(n);
+            }
+        }
+
+        if (missing.length > 0 && apiKey) {
+            var batchSize = 80;
+            for (var b = 0; b < missing.length; b += batchSize) {
+                var batch = missing.slice(b, b + batchSize);
+                document.getElementById("statusMsg").innerText = "AI classifying " + Math.min(b + batch.length, missing.length) + "/" + missing.length + " channels...";
+
+                var prompt =
+                    "Classify each IPTV channel name into one of these groups: " +
+                    orderList.join(", ") +
+                    ". Return ONLY a valid JSON object mapping exact channel name to group name.\n" +
+                    JSON.stringify(batch);
+
+                try {
+                    var res = await fetch(
+                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
+                        {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: prompt }] }],
+                                generationConfig: { responseMimeType: "application/json" }
+                            })
+                        }
+                    );
+                    if (res.ok) {
+                        var data = await res.json();
+                        var txt = (((data.candidates || [])[0] || {}).content || {}).parts;
+                        var rawJson = (txt && txt[0] && txt[0].text) ? txt[0].text : "{}";
+                        var parsed = JSON.parse(rawJson);
+                        Object.keys(parsed).forEach(function(k) {
+                            cache[k.toLowerCase()] = normalizeGroupName(parsed[k], orderList);
+                        });
+                    }
+                } catch (err) {
+                    // AI ব্যর্থ হলেও প্রসেসিং থামবে না
+                }
+            }
+            setAiCache(cache);
+        }
+
+        return cache;
+    }
 
     // HTML ট্যাগ যেমন <b>, </b> পরিষ্কার করার ফাংশন
     function cleanName(str) {
@@ -130,8 +261,9 @@
         var btn = document.getElementById("pBtn");
         btn.disabled = true; 
         btn.innerText = "Processing..."; 
+        document.getElementById("statusMsg").innerText = "";
 
-        setTimeout(function() {
+        setTimeout(async function() {
             var channels = [];
 
             // Strategy 1: Try pure JSON
@@ -147,6 +279,36 @@
                 channels = tryM3U(input);
             }
 
+            var orderList = getSerialOrder();
+            var useAi = document.getElementById("useAi").checked;
+            var apiKey = document.getElementById("geminiKey").value.trim();
+            var aiCache = getAiCache();
+
+            if (useAi && apiKey && channels.length > 0) {
+                var cleanNames = channels.map(function(c) { return cleanName(c.name); });
+                aiCache = await classifyNamesWithAI(cleanNames, apiKey, orderList);
+            }
+
+            var enriched = channels.map(function(ch, idx) {
+                var chName = cleanName(ch.name);
+                var grp = ch.group || "";
+                if (useAi) {
+                    var cachedGrp = aiCache[chName.toLowerCase()];
+                    if (cachedGrp) grp = cachedGrp;
+                }
+                grp = normalizeGroupName(grp || "Other", orderList);
+                var rank = orderList.indexOf(grp);
+                if (rank === -1) rank = orderList.length;
+                return { ch: ch, chName: chName, group: grp, rank: rank, idx: idx };
+            });
+
+            if (useAi) {
+                enriched.sort(function(a, b) {
+                    if (a.rank !== b.rank) return a.rank - b.rank;
+                    return a.idx - b.idx;
+                });
+            }
+
             // Build M3U output
             var out = [
                 "#EXTM3U",
@@ -154,22 +316,23 @@
                 "#EXT-X-URL:https://skym3u.dev/"
             ];
 
-            for (var i = 0; i < channels.length; i++) {
-                var logoUrl = channels[i].logo;
+            for (var i = 0; i < enriched.length; i++) {
+                var item = enriched[i];
+                var logoUrl = item.ch.logo;
 
                 if (!isValidLogoUrl(logoUrl) || isBlockedLogo(logoUrl)) {
                     logoUrl = DEFAULT_LOGO;
                 }
 
-                var chName = cleanName(channels[i].name);
-
-                out.push('#EXTINF:-1 tvg-name="' + chName + '" tvg-logo="' + logoUrl + '?ref=skym3u.dev" provider="skym3u.dev",' + chName);
-                out.push(channels[i].url + '#skym3u.dev');
+                var groupAttr = useAi ? (' group-title="' + item.group + '"') : '';
+                out.push('#EXTINF:-1 tvg-name="' + item.chName + '"' + groupAttr + ' tvg-logo="' + logoUrl + '?ref=skym3u.dev" provider="skym3u.dev",' + item.chName);
+                out.push(item.ch.url + '#skym3u.dev');
             }
 
             document.getElementById("output").value = out.join("\n"); 
             document.getElementById("copyBtn").style.display = "inline-block"; 
             document.getElementById("rawInput").value = ""; 
+            document.getElementById("statusMsg").innerText = "Done: " + enriched.length + " channels processed.";
             
             btn.disabled = false;
             btn.innerText = "Process";
@@ -272,7 +435,7 @@
         var finalUrl = bu.v.trim();
         if (isMpdUrl(finalUrl)) return null;
 
-        return {name:(bn||pk||"Unknown").trim(), url:finalUrl, logo: bl ? bl.trim() : null};
+        return {name:(bn||pk||"Unknown").trim(), url:finalUrl, logo: bl ? bl.trim() : null, group: ""};
     }
 
     function walkJSON(d,pk) {
@@ -287,7 +450,7 @@
             for(var b=0;b<ks.length;b++){
                 var strVal = d[ks[b]].trim();
                 if(typeof d[ks[b]]==="string"&&isStream(ks[b],strVal)){
-                    res.push({name:ks[b],url:strVal, logo:null});
+                    res.push({name:ks[b],url:strVal, logo:null, group:""});
                 }
             }
             return res;
@@ -360,7 +523,7 @@
                 var chLogo = lg ? lg[2].trim() : null;
 
                 if (!results.some(function(item) { return item.url === chUrl; })) {
-                    results.push({ name: chName, url: chUrl, logo: chLogo });
+                    results.push({ name: chName, url: chUrl, logo: chLogo, group: "" });
                 }
             }
         }
@@ -376,6 +539,7 @@
         var channels = [];
         var name = "Unknown";
         var logo = null;
+        var group = "";
 
         for (var i = 0; i < lines.length; i++) {
             var line = lines[i].trim();
@@ -388,15 +552,20 @@
                 if (logoMatch) {
                     logo = logoMatch[1];
                 }
+                var groupMatch = line.match(/group-title="([^"]+)"/i);
+                if (groupMatch) {
+                    group = groupMatch[1];
+                }
             } else if (line.indexOf("http") === 0) {
                 var link = line.split('?')[0].split('|')[0];
                 
                 if (!isMpdUrl(link)) {
-                    channels.push({ name: name, url: link, logo: logo });
+                    channels.push({ name: name, url: link, logo: logo, group: group });
                 }
                 
                 name = "Unknown";
                 logo = null;
+                group = "";
             }
         }
         return channels;
