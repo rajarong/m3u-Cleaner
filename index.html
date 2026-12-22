@@ -69,15 +69,18 @@
             var key = localStorage.getItem("flash_gemini_key");
             var order = localStorage.getItem("flash_group_order");
             var enabled = localStorage.getItem("flash_ai_enabled");
+            var keepDup = localStorage.getItem("flash_keep_duplicates");
             if (key) document.getElementById("geminiKey").value = key;
             if (order) document.getElementById("groupOrder").value = order;
             if (enabled !== null) document.getElementById("useAi").checked = (enabled === "true");
+            if (keepDup !== null) document.getElementById("keepDuplicates").checked = (keepDup === "true");
         }
 
         function saveAiSettings() {
             localStorage.setItem("flash_gemini_key", document.getElementById("geminiKey").value.trim());
             localStorage.setItem("flash_group_order", document.getElementById("groupOrder").value.trim());
             localStorage.setItem("flash_ai_enabled", document.getElementById("useAi").checked ? "true" : "false");
+            localStorage.setItem("flash_keep_duplicates", document.getElementById("keepDuplicates").checked ? "true" : "false");
         }
     </script>
 </head>
@@ -100,6 +103,11 @@
         <div class="ai-row">
             <input type="checkbox" id="useAi" onchange="saveAiSettings()" checked>
             <label for="useAi">Strict AI Classification (2-pass + retry) & Serial Sorting (no #fragment on streams)</label>
+        </div>
+
+        <div class="ai-row">
+            <input type="checkbox" id="keepDuplicates" onchange="saveAiSettings()" checked>
+            <label for="keepDuplicates">Keep ALL channels (never drop duplicate URLs)</label>
         </div>
 
         <button id="pBtn" onclick="runTask()">Process</button>
@@ -140,6 +148,35 @@
         var list = raw ? raw.split(",").map(function(s) { return s.trim(); }).filter(Boolean) : [];
         if (!list.some(function(g) { return g.toLowerCase() === "other"; })) list.push("Other");
         return list;
+    }
+
+    function deriveNameFromUrl(url) {
+        try {
+            var u = new URL(stripRef(url));
+            var parts = u.pathname.split("/").filter(Boolean);
+            var last = parts[parts.length - 1] || u.hostname;
+            last = last.replace(/\.(m3u8|ts|mp4|m4s|flv|aac|mp3)$/i, "").replace(/[-_]+/g, " ").trim();
+            if (!last || /^(index|playlist|master|mono|live|chunklist|0)$/i.test(last)) {
+                last = parts.length > 1 ? parts[parts.length - 2].replace(/[-_]+/g, " ") : u.hostname;
+            }
+            return last || "Channel";
+        } catch (e) {
+            return "Channel";
+        }
+    }
+
+    function cleanName(str, fallbackUrl) {
+        var s = str ? String(str) : "";
+        s = s.replace(/<\/?[^>]+(>|$)/g, " ");
+        s = s.replace(/mozilla\/\d+\.\d+[^,;]*/gi, " ");
+        s = s.replace(/\b(like gecko|applewebkit\/\S+|chrome\/\S+|safari\/\S+|edg\/\S+|firefox\/\S+|opr\/\S+|mobile)\b/gi, " ");
+        s = s.replace(/[()]/g, " ");
+        s = s.replace(/\s+/g, " ").trim();
+
+        if (!s || s.toLowerCase() === "unknown" || /^https?:\/\//i.test(s)) {
+            return fallbackUrl ? deriveNameFromUrl(fallbackUrl) : "Channel";
+        }
+        return s;
     }
 
     function guessGroupByName(name) {
@@ -249,7 +286,7 @@
         var pending = [];
 
         for (var i = 0; i < channels.length; i++) {
-            var chName = cleanName(channels[i].name);
+            var chName = cleanName(channels[i].name, channels[i].url);
             var key = chName.toLowerCase();
             var cached = cache[key];
             var validCached = matchOrderLabel(cached, orderList);
@@ -285,10 +322,9 @@
             await sleep(350);
         }
 
-        // Pass 2: Re-check only channels still missing a non-Other group
         var pass2Pending = [];
         for (var j = 0; j < channels.length; j++) {
-            var cName = cleanName(channels[j].name);
+            var cName = cleanName(channels[j].name, channels[j].url);
             var cKey = cName.toLowerCase();
             if (!matchOrderLabel(cache[cKey], orderList)) {
                 pass2Pending.push({ id: String(j), key: cKey, name: cName, hint: channels[j].group || "" });
@@ -316,11 +352,6 @@
         }
 
         return { cache: cache, error: errors[0] || "" };
-    }
-
-    function cleanName(str) {
-        if (!str) return "Unknown";
-        return str.replace(/<\/?[^>]+(>|$)/g, "").trim();
     }
 
     function stripRef(url) {
@@ -386,7 +417,7 @@
             var groupCounts = {};
             var stillOther = [];
             var enriched = channels.map(function(ch, idx) {
-                var chName = cleanName(ch.name);
+                var chName = cleanName(ch.name, ch.url);
                 var cachedGrp = useAi ? aiResult.cache[chName.toLowerCase()] : "";
                 var grp = resolveGroup(cachedGrp || ch.group || "", chName, orderList, true);
                 if (grp.toLowerCase() === "other") stillOther.push(chName);
@@ -569,6 +600,7 @@
         var nameRx = /["']?(name|title|channel|label|station|display_name|ch_name|channelname|stream[_-]?name|tvg[_-]?name)["']?\s*[:=]\s*["'`]([^"'`]+)["'`]/i;
         var urlRx  = /["']?(url|link|stream_?url|stream|src|source|uri|stream_?link|video_?url|media|endpoint|address|file|path|hls|m3u8|feed|content|playback)["']?\s*[:=]\s*["'`](https?:\/\/[^"'`\s,;}]+)["'`]/i;
         var logoRx = /["']?(logo|tvg[_-]?logo|icon|image|thumbnail|poster|img|cover)["']?\s*[:=]\s*["'`](https?:\/\/[^"'`\s,;}]+)["'`]/i;
+        var keepDup = document.getElementById("keepDuplicates") ? document.getElementById("keepDuplicates").checked : true;
         for (var j = 0; j < blocks.length; j++) {
             var block = blocks[j], ur = urlRx.exec(block);
             if (ur) {
@@ -577,7 +609,7 @@
                 var nm = nameRx.exec(block), lg = logoRx.exec(block);
                 var chName = nm ? nm[2].trim() : "Unknown";
                 var chLogo = lg ? lg[2].trim() : null;
-                if (!results.some(function(item) { return item.url === chUrl; })) {
+                if (keepDup || !results.some(function(item) { return item.url === chUrl; })) {
                     results.push({ name: chName, url: chUrl, logo: chLogo, group: "" });
                 }
             }
