@@ -168,12 +168,14 @@
     function cleanName(str, fallbackUrl) {
         var s = str ? String(str) : "";
         s = s.replace(/<\/?[^>]+(>|$)/g, " ");
+        s = s.replace(/#(EXTVLCOPT|EXTHTTP|KODIPROP):[^\s,]+/gi, " ");
+        s = s.replace(/http-user-agent=[^\s,]+/gi, " ");
         s = s.replace(/mozilla\/\d+\.\d+[^,;]*/gi, " ");
-        s = s.replace(/\b(like gecko|applewebkit\/\S+|chrome\/\S+|safari\/\S+|edg\/\S+|firefox\/\S+|opr\/\S+|mobile)\b/gi, " ");
+        s = s.replace(/\b(like gecko|applewebkit\/\S+|chrome\/\S+|safari\/\S+|edg\/\S+|firefox\/\S+|opr\/\S+|mobile|hbbtv\/\S+)\b/gi, " ");
         s = s.replace(/[()]/g, " ");
         s = s.replace(/\s+/g, " ").trim();
 
-        if (!s || s.toLowerCase() === "unknown" || /^https?:\/\//i.test(s)) {
+        if (!s || s.toLowerCase() === "unknown" || /^https?:\/\//i.test(s) || /^#(EXTVLCOPT|EXTHTTP|KODIPROP):/i.test(s) || /^http-user-agent=/i.test(s)) {
             return fallbackUrl ? deriveNameFromUrl(fallbackUrl) : "Channel";
         }
         return s;
@@ -405,6 +407,7 @@
             if (channels.length === 0) channels = tryJSObjects(input);
             if (channels.length === 0) channels = tryM3U(input);
 
+            var parsedCount = channels.length;
             var orderList = getSerialOrder();
             var useAi = document.getElementById("useAi").checked;
             var apiKey = document.getElementById("geminiKey").value.trim();
@@ -459,7 +462,7 @@
             document.getElementById("copyBtn").style.display = "inline-block"; 
             document.getElementById("rawInput").value = ""; 
             document.getElementById("statusMsg").innerText =
-                "Done: " + enriched.length + " channels (" + summary + ")" + (aiResult.error ? " | " + aiResult.error : "");
+                "Done: " + enriched.length + "/" + parsedCount + " channels (" + summary + ")" + (aiResult.error ? " | " + aiResult.error : "");
 
             if (stillOther.length > 0) {
                 var otherBox = document.getElementById("otherList");
@@ -623,6 +626,7 @@
         for (var i = 0; i < lines.length; i++) {
             var line = lines[i].trim();
             if (!line) continue;
+            if (line.indexOf("#EXTVLCOPT:") === 0 || line.indexOf("#EXTHTTP:") === 0 || line.indexOf("#KODIPROP:") === 0) continue;
             if (line.indexOf("#EXTINF") === 0) {
                 var last = line.lastIndexOf(",");
                 name = (last !== -1) ? line.substring(last + 1).trim() : "Unknown";
